@@ -183,8 +183,9 @@ nav.scrolled {
   font-family: var(--font-display);
   font-size: clamp(3.2rem, 7vw, 6.5rem);
   font-weight: 300;
+  font-style: italic;
   line-height: 1;
-  color: var(--text);
+  color: var(--gold-light);
   opacity: 0;
   transform: translateY(18px);
   transition: opacity 0.5s 0.06s, transform 0.5s 0.06s;
