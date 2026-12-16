@@ -882,7 +882,7 @@
         <span class="roman">III.</span>
         <span class="v-name">History &amp; Replay</span>
       </div>
-      <div class="v-right">52-week trace · transitions annotated</div>
+      <div class="v-right">Full-history trace · 52-week normalization · transitions annotated</div>
     </div>
     <div class="card-body" style="padding: 22px 28px 28px;">
       <div class="controls" style="margin-bottom: 0; padding-bottom: 0; border: none;">
@@ -1466,7 +1466,7 @@
       `<span class="ticker-mono">${ticker}</span> <em style="color:var(--muted);font-style:italic;">(${s.name})</em> has held the ` +
       `<span class="q-pill q-${s.quadrant}">${s.quadrant}</span> quadrant for ` +
       `<strong>${n}</strong> consecutive week${n === 1 ? '' : 's'}. ` +
-      `Recorded <strong>${transitions.length}</strong> quadrant transitions across the trailing 52 weeks.`;
+      `Recorded <strong>${transitions.length}</strong> quadrant transitions since ${dates[0].slice(0, 4)}.`;
   }
   document.getElementById('hist-select').addEventListener('change', renderHistory);
 
