@@ -5,8 +5,10 @@ sector_rotation_updater.py
 Refreshes the Sector Rotation Dashboard for the website.
 
 Pipeline:
-  1. Download 2y of weekly closes for SPY + 11 sector ETFs via yfinance.
-  2. Compute RS-Ratio and RS-Momentum (RRG methodology) per sector.
+  1. Download all available weekly closes for SPY + 11 sector ETFs via yfinance.
+  2. Compute RS-Ratio and RS-Momentum (RRG methodology) per sector, twice:
+     with a trailing 52-week z-score (default) and an expanding one. The page
+     has a toggle to switch between them.
   3. Render the Jinja2 template with the data baked in (static_mode = True,
      so notes save to browser localStorage instead of a backend).
   4. Write the result to ../sector-rotation.html at the repo root.
@@ -67,16 +69,21 @@ def quadrant(rs_ratio, rs_mom):
     return "IMPROVING"
 
 
-NORM_WINDOW = 52   # weeks — trailing window for the RS z-score (1 year)
+NORM_WINDOW = 52   # weeks — trailing window for the default RS z-score (1 year)
 
 
-def rolling_normalize(series, window=NORM_WINDOW, scale=10.0, min_periods=20):
+def normalize(series, window=NORM_WINDOW, scale=10.0, min_periods=20):
     """
-    Z-score normalize each point against the trailing `window` weeks ending at
-    that date (inclusive). Uses ONLY past data, so there is no lookahead bias.
+    Z-score normalize each point using ONLY data up to and including that date
+    (no lookahead bias), in one of two modes:
+
+      window=N     → trailing N weeks   (the default, 52 — "rotation" view)
+      window=None  → expanding: every week from the start of the series up to
+                     that date        (the "long-run context" view)
 
     For each index i:
-        w        = series.iloc[max(0, i-window+1) : i+1].dropna()
+        w        = series.iloc[start : i+1].dropna()
+                   where start = max(0, i-window+1), or 0 if window is None
         result_i = 100 + ((series.iloc[i] - w.mean()) / w.std()) * scale
 
     Why a rolling window rather than an expanding (all-history) one: a sector's
@@ -88,27 +95,31 @@ def rolling_normalize(series, window=NORM_WINDOW, scale=10.0, min_periods=20):
     Until `window` weeks exist, the window grows from `min_periods` upward.
     Values before `min_periods` are NaN. If std == 0, returns 100.0.
     """
-    roll = series.rolling(window, min_periods=min_periods)
+    if window is None:
+        roll = series.expanding(min_periods=min_periods)
+    else:
+        roll = series.rolling(window, min_periods=min_periods)
     mean = roll.mean()
     std  = roll.std()
     z    = 100 + ((series - mean) / std) * scale
     return z.mask(std == 0, 100.0)
 
 
-def compute_rrg(sector_close, spy_close):
+def compute_rrg(sector_close, spy_close, window=NORM_WINDOW):
     """
-    Compute (RS-Ratio, RS-Momentum) with a trailing 52-week z-score, so values
-    at any historical date are built from only-prior data — no lookahead bias.
+    Compute (RS-Ratio, RS-Momentum). `window` picks the z-score baseline:
+    52 → trailing 52 weeks (default), None → expanding (all history to date).
+    Either way, values at any historical date use only prior data.
     """
     aligned = pd.concat([sector_close, spy_close], axis=1).dropna()
     aligned.columns = ["sector", "spy"]
     ratio = aligned["sector"] / aligned["spy"]
 
     smoothed = ratio.rolling(10).mean()
-    rs_ratio = rolling_normalize(smoothed, scale=10, min_periods=20)
+    rs_ratio = normalize(smoothed, window=window, scale=10, min_periods=20)
 
     raw_mom  = rs_ratio - rs_ratio.shift(1)
-    rs_mom   = rolling_normalize(raw_mom, scale=10, min_periods=20)
+    rs_mom   = normalize(raw_mom, window=window, scale=10, min_periods=20)
     rs_mom   = rs_mom.rolling(4).mean()
 
     return rs_ratio, rs_mom
@@ -198,18 +209,17 @@ def fetch_and_compute():
         if ticker not in closes:
             continue
         try:
-            rs_ratio, rs_mom = compute_rrg(closes[ticker], spy)
-            combined = pd.DataFrame({"rs_ratio": rs_ratio, "rs_momentum": rs_mom}).dropna()
+            rs_ratio, rs_mom = compute_rrg(closes[ticker], spy, window=NORM_WINDOW)
+            rs_ratio_x, rs_mom_x = compute_rrg(closes[ticker], spy, window=None)
+            # Both modes need the same 20-week warm-up, so their valid dates
+            # line up exactly; dropna on all four keeps them in lockstep.
+            combined = pd.DataFrame({
+                "rs_ratio": rs_ratio, "rs_momentum": rs_mom,
+                "rs_ratio_x": rs_ratio_x, "rs_momentum_x": rs_mom_x,
+            }).dropna()
             if len(combined) < 5:
                 print(f"  WARN: {ticker} insufficient data")
                 continue
-            # Full history — used by the time-travel scrubber in the UI.
-            history = [
-                {"date": idx.strftime("%Y-%m-%d"),
-                 "rs_ratio": round(float(r.rs_ratio), 3),
-                 "rs_momentum": round(float(r.rs_momentum), 3)}
-                for idx, r in combined.iterrows()
-            ]
             cur = combined.iloc[-1]
             current = {"rs_ratio": round(float(cur.rs_ratio), 3),
                        "rs_momentum": round(float(cur.rs_momentum), 3)}
@@ -217,9 +227,19 @@ def fetch_and_compute():
             prev_q  = quadrant(*(combined.iloc[-2][["rs_ratio","rs_momentum"]])) if len(combined) >= 2 else None
             prior_q = quadrant(*(combined.iloc[-5][["rs_ratio","rs_momentum"]])) if len(combined) >= 5 else None
 
+            # Full history for the time-travel scrubber, as compact parallel
+            # arrays (one entry per week):
+            #   d  = dates
+            #   r, m   = RS-Ratio / RS-Momentum, trailing 52-week baseline
+            #   rx, mx = RS-Ratio / RS-Momentum, expanding baseline
+            # The page expands these into per-mode history lists on load.
+            r3 = lambda col: [round(float(v), 3) for v in combined[col]]
             output["sectors"][ticker] = {
-                "name": name, "history": history, "current": current,
+                "name": name, "current": current,
                 "quadrant": q_now, "prev_quadrant": prev_q, "prior_quadrant": prior_q,
+                "d":  [idx.strftime("%Y-%m-%d") for idx in combined.index],
+                "r":  r3("rs_ratio"),   "m":  r3("rs_momentum"),
+                "rx": r3("rs_ratio_x"), "mx": r3("rs_momentum_x"),
             }
         except Exception as e:
             print(f"  WARN: {ticker} compute failed: {e}")
@@ -230,24 +250,31 @@ def fetch_and_compute():
     return output
 
 
+def history_list(s, expanding=False):
+    """Rebuild [{date, rs_ratio, rs_momentum}, …] from a sector's compact arrays."""
+    r, m = (s["rx"], s["mx"]) if expanding else (s["r"], s["m"])
+    return [{"date": d, "rs_ratio": a, "rs_momentum": b} for d, a, b in zip(s["d"], r, m)]
+
+
 def render_html(data):
     env = Environment(loader=FileSystemLoader(SCRIPT_DIR),
                       autoescape=select_autoescape(["html"]))
     tmpl = env.get_template(TEMPLATE)
 
-    sectors_list, consec = [], {}
+    # Server-rendered first paint uses the default (52-week) baseline; the
+    # page's JS recomputes every view from the arrays when the toggle flips.
+    sectors_list = []
     for t, s in data["sectors"].items():
         sig_text, sig_kind = signal_for(s.get("prev_quadrant"), s["quadrant"])
         sectors_list.append({
             "ticker": t, "name": s["name"], "quadrant": s["quadrant"],
             "rs_ratio":    s["current"]["rs_ratio"],
             "rs_momentum": s["current"]["rs_momentum"],
-            "direction":   direction_arrow(s["history"]),
+            "direction":   direction_arrow(history_list(s)),
             "signal_text": sig_text, "signal_kind": sig_kind,
             "color": QUADRANT_COLORS.get(s["quadrant"], "#888"),
             "note": "",
         })
-        consec[t] = consecutive_weeks(s["history"], s["quadrant"])
     sectors_list.sort(key=lambda r: r["ticker"])
 
     regime, regime_counts = market_regime([s["quadrant"] for s in data["sectors"].values()])
@@ -255,9 +282,17 @@ def render_html(data):
     return tmpl.render(
         data=data, sectors=sectors_list,
         regime=regime, regime_counts=regime_counts,
-        consecutive=consec, quadrant_colors=QUADRANT_COLORS,
+        quadrant_colors=QUADRANT_COLORS, norm_window=NORM_WINDOW,
         error=None, static_mode=True,
     )
+
+
+def quadrant_counts(data, expanding=False):
+    counts = {"LEADING": 0, "IMPROVING": 0, "WEAKENING": 0, "LAGGING": 0}
+    for s in data["sectors"].values():
+        last = history_list(s, expanding)[-1]
+        counts[quadrant(last["rs_ratio"], last["rs_momentum"])] += 1
+    return counts
 
 
 def main():
@@ -267,15 +302,13 @@ def main():
     with open(OUTPUT_HTML, "w") as f:
         f.write(html)
 
-    counts = {"LEADING": 0, "IMPROVING": 0, "WEAKENING": 0, "LAGGING": 0}
-    for s in data["sectors"].values():
-        counts[s["quadrant"]] = counts.get(s["quadrant"], 0) + 1
-
     print()
     print(f"  Wrote {OUTPUT_HTML} ({os.path.getsize(OUTPUT_HTML)/1024:.1f} KB)")
     print(f"  As of: {data['last_updated']}  ·  Sectors: {len(data['sectors'])}")
-    print(f"  Leading {counts['LEADING']}  ·  Improving {counts['IMPROVING']}  ·  "
-          f"Weakening {counts['WEAKENING']}  ·  Lagging {counts['LAGGING']}")
+    for label, exp in ((f"{NORM_WINDOW}-week ", False), ("Expanding", True)):
+        c = quadrant_counts(data, exp)
+        print(f"  {label}  Leading {c['LEADING']}  ·  Improving {c['IMPROVING']}  ·  "
+              f"Weakening {c['WEAKENING']}  ·  Lagging {c['LAGGING']}")
 
 
 if __name__ == "__main__":

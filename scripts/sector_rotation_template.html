@@ -316,6 +316,46 @@
     background: rgba(201,168,76,0.06);
   }
 
+  /* Normalization baseline toggle (52-week vs expanding).
+     Below 1180px it gets its own row, right-aligned, so the bar never
+     overflows the viewport; at 1180px+ it becomes a fourth column. */
+  .tm-norm {
+    grid-column: 1 / -1; justify-self: end;
+    display: flex; align-items: center; gap: 4px;
+    margin-top: -10px;
+  }
+  @media (min-width: 1180px) {
+    .time-machine { grid-template-columns: minmax(260px, auto) 1fr auto auto; }
+    .tm-norm {
+      grid-column: auto; justify-self: auto; margin-top: 0;
+      padding-left: 18px; border-left: 1px solid var(--border);
+    }
+  }
+  .tm-norm .tm-label { margin-right: 6px; }
+  .tm-norm-btn {
+    white-space: nowrap;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 9.5px; letter-spacing: 0.16em; text-transform: uppercase;
+    padding: 7px 11px; cursor: pointer; border-radius: 1px;
+    transition: all 180ms var(--ease);
+  }
+  .tm-norm-btn:hover { color: var(--text); border-color: var(--gold-soft); }
+  .tm-norm-btn.active {
+    color: var(--gold-bright); border-color: var(--gold);
+    background: rgba(201,168,76,0.06);
+  }
+  .tm-norm-note {
+    grid-column: 1 / -1;
+    display: none;
+    margin-top: -10px;
+    font-size: 10px; letter-spacing: 0.06em; color: var(--muted);
+  }
+  .tm-norm-note b { color: var(--gold-bright); font-weight: 400; }
+  body.norm-expanding .tm-norm-note { display: block; }
+
   /* Rows for sectors not yet launched on the as-of date */
   tbody tr.not-launched { opacity: 0.4; }
   tbody tr.not-launched td { color: var(--dim); font-style: italic; }
@@ -333,6 +373,8 @@
       padding: 12px 22px; gap: 12px;
     }
     .tm-jumps { justify-content: center; }
+    .tm-norm { justify-self: center; justify-content: center; margin-top: 0; }
+    .tm-norm-note { margin-top: 0; text-align: center; }
   }
 
   /* === TABS === */
@@ -728,7 +770,7 @@
       </div>
     </div>
     <div class="regime-hero">
-      <div class="regime-label">Market Regime · Composite</div>
+      <div class="regime-label">Market Regime · <span id="regime-basis">{{ norm_window }}-wk baseline</span></div>
       <div class="regime-name">{{ regime }}</div>
       <div class="regime-tally">
         <div class="t t-leading"><b>{{ '%02d'|format(regime_counts.LEADING) }}</b><span>Leading</span></div>
@@ -774,6 +816,17 @@
     <button class="tm-jump" data-jump="-260"   title="5 years back">5y</button>
     <button class="tm-jump" data-jump="-52"    title="1 year back">1y</button>
     <button class="tm-jump active" data-jump="latest" title="Latest week">Latest</button>
+  </div>
+  <div class="tm-norm" role="group" aria-label="RS normalization baseline">
+    <span class="tm-label">Baseline</span>
+    <button class="tm-norm-btn active" data-norm="rolling" aria-pressed="true"
+            title="Z-score each week against the trailing {{ norm_window }} weeks — the rotation view">{{ norm_window }}-wk</button>
+    <button class="tm-norm-btn" data-norm="expanding" aria-pressed="false"
+            title="Z-score each week against all history up to that week — the long-run context view">Expanding</button>
+  </div>
+  <div class="tm-norm-note" id="norm-note">
+    <b>Expanding baseline</b> · each week is measured against all history up to that week ·
+    long-run context, not a rotation signal. Switch to {{ norm_window }}-wk for rotation.
   </div>
 </div>
 
@@ -882,7 +935,7 @@
         <span class="roman">III.</span>
         <span class="v-name">History &amp; Replay</span>
       </div>
-      <div class="v-right">Full-history trace · 52-week normalization · transitions annotated</div>
+      <div class="v-right">Full-history trace · <span id="hist-basis">{{ norm_window }}-week normalization</span> · transitions annotated</div>
     </div>
     <div class="card-body" style="padding: 22px 28px 28px;">
       <div class="controls" style="margin-bottom: 0; padding-bottom: 0; border: none;">
@@ -906,8 +959,22 @@
 
 <script>
   const DATA        = {{ data       | tojson }};
-  const CONSEC      = {{ consecutive | tojson }};
   const STATIC_MODE = {{ static_mode | default(false) | tojson }};
+  const NORM_WINDOW = {{ norm_window | tojson }};
+
+  // ── Normalization baseline ──────────────────────────────────────────
+  // Each sector ships compact parallel arrays: d (dates), r/m (RS-Ratio /
+  // RS-Momentum on the trailing NORM_WINDOW-week baseline) and rx/mx (the
+  // same on the expanding baseline). Unpack both into history lists once;
+  // every view then reads the active one through H(s).
+  for (const s of Object.values(DATA.sectors)) {
+    s.hist = {
+      rolling:   s.d.map((date, i) => ({ date, rs_ratio: s.r[i],  rs_momentum: s.m[i]  })),
+      expanding: s.d.map((date, i) => ({ date, rs_ratio: s.rx[i], rs_momentum: s.mx[i] })),
+    };
+  }
+  let NORM = 'rolling';            // always opens on the rotation view
+  const H = (s) => s.hist[NORM];
   const NOTE_KEY    = (t) => 'rrg_note_' + t;
   const COLORS = {
     LEADING:   '#00d4aa',
@@ -956,7 +1023,7 @@
   const ALL_DATES = (() => {
     const set = new Set();
     for (const s of Object.values(DATA.sectors)) {
-      for (const h of s.history) set.add(h.date);
+      for (const h of H(s)) set.add(h.date);
     }
     return Array.from(set).sort();
   })();
@@ -1019,10 +1086,10 @@
     const counts = { LEADING: 0, IMPROVING: 0, WEAKENING: 0, LAGGING: 0 };
     let active = 0;
     for (const [t, s] of Object.entries(DATA.sectors)) {
-      const idx = findIdxAt(s.history, asOfDate);
+      const idx = findIdxAt(H(s), asOfDate);
       if (idx < 0) continue;
       active++;
-      const h = s.history[idx];
+      const h = H(s)[idx];
       counts[quadOf(h.rs_ratio, h.rs_momentum)]++;
     }
     return { counts, active, regime: regimeFor(counts) };
@@ -1073,7 +1140,7 @@
       const ticker = tickerCell.dataset.ticker;
       const s = DATA.sectors[ticker];
       if (!s) return;
-      const idx = findIdxAt(s.history, asOfDate);
+      const idx = findIdxAt(H(s), asOfDate);
       const cells = tr.children;
       // Columns: 0 name, 1 ticker, 2 quadrant, 3 rs_ratio, 4 rs_mom, 5 direction, 6 signal, 7 notes
 
@@ -1091,13 +1158,13 @@
       }
       tr.classList.remove('not-launched');
 
-      const h = s.history[idx];
+      const h = H(s)[idx];
       const q = quadOf(h.rs_ratio, h.rs_momentum);
       const prevQ = idx >= 1
-        ? quadOf(s.history[idx - 1].rs_ratio, s.history[idx - 1].rs_momentum)
+        ? quadOf(H(s)[idx - 1].rs_ratio, H(s)[idx - 1].rs_momentum)
         : null;
       const [sigText, sigKind] = signalForJS(prevQ, q);
-      const dir = dirArrowJS(s.history, idx);
+      const dir = dirArrowJS(H(s), idx);
       const drCls  = h.rs_ratio    >= 100 ? 'delta-pos' : 'delta-neg';
       const dmCls  = h.rs_momentum >= 100 ? 'delta-pos' : 'delta-neg';
       const dirCls = dir === '↗' ? 'dir-up' : (dir === '↘' || dir === '↙' ? 'dir-down' : 'dir-flat');
@@ -1201,10 +1268,10 @@
 
     for (const [ticker, s] of Object.entries(DATA.sectors)) {
       // Find the as-of week in this sector's history.
-      const endIdx = findIdxAt(s.history, asOfDate);
+      const endIdx = findIdxAt(H(s), asOfDate);
       if (endIdx < 0) continue;   // sector wasn't launched yet on the selected date
       const startIdx = Math.max(0, endIdx - tail + 1);
-      const hist = s.history.slice(startIdx, endIdx + 1);
+      const hist = H(s).slice(startIdx, endIdx + 1);
       if (!hist.length) continue;
       hist.forEach(h => {
         minR = Math.min(minR, h.rs_ratio); maxR = Math.max(maxR, h.rs_ratio);
@@ -1396,13 +1463,13 @@
     const ticker = document.getElementById('hist-select').value;
     const s = DATA.sectors[ticker];
     if (!s) return;
-    const dates  = s.history.map(h => h.date);
-    const ratios = s.history.map(h => h.rs_ratio);
-    const moms   = s.history.map(h => h.rs_momentum);
+    const dates  = H(s).map(h => h.date);
+    const ratios = H(s).map(h => h.rs_ratio);
+    const moms   = H(s).map(h => h.rs_momentum);
 
     const transitions = [];
     let prevQ = null;
-    s.history.forEach(h => {
+    H(s).forEach(h => {
       const q = quadOf(h.rs_ratio, h.rs_momentum);
       if (prevQ && q !== prevQ) transitions.push({ date: h.date, from: prevQ, to: q });
       prevQ = q;
@@ -1461,14 +1528,44 @@
     };
     Plotly.react('history-chart', traces, layout, { displaylogo: false, responsive: true });
 
-    const n = CONSEC[ticker] || 0;
+    // Latest quadrant and how long it has held, on the active baseline.
+    const hist = H(s);
+    const last = hist[hist.length - 1];
+    const curQ = quadOf(last.rs_ratio, last.rs_momentum);
+    let n = 0;
+    for (let i = hist.length - 1; i >= 0 && quadOf(hist[i].rs_ratio, hist[i].rs_momentum) === curQ; i--) n++;
     document.getElementById('hist-summary').innerHTML =
       `<span class="ticker-mono">${ticker}</span> <em style="color:var(--muted);font-style:italic;">(${s.name})</em> has held the ` +
-      `<span class="q-pill q-${s.quadrant}">${s.quadrant}</span> quadrant for ` +
+      `<span class="q-pill q-${curQ}">${curQ}</span> quadrant for ` +
       `<strong>${n}</strong> consecutive week${n === 1 ? '' : 's'}. ` +
       `Recorded <strong>${transitions.length}</strong> quadrant transitions since ${dates[0].slice(0, 4)}.`;
   }
   document.getElementById('hist-select').addEventListener('change', renderHistory);
+
+  // ===== Baseline toggle (52-week ↔ expanding) =====
+  function setNorm(mode) {
+    if (mode === NORM) return;
+    NORM = mode;
+    document.querySelectorAll('.tm-norm-btn').forEach(b => {
+      const on = b.dataset.norm === mode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    document.body.classList.toggle('norm-expanding', mode === 'expanding');
+    const label = mode === 'expanding' ? 'Expanding baseline' : `${NORM_WINDOW}-wk baseline`;
+    const regimeBasis = document.getElementById('regime-basis');
+    if (regimeBasis) regimeBasis.innerText = label;
+    const histBasis = document.getElementById('hist-basis');
+    if (histBasis) histBasis.innerText =
+      mode === 'expanding' ? 'expanding normalization' : `${NORM_WINDOW}-week normalization`;
+
+    // Recompute every view on the new baseline, keeping the current as-of date.
+    applyAsOf();
+    if (document.getElementById('panel-history').classList.contains('active')) renderHistory();
+  }
+  document.querySelectorAll('.tm-norm-btn').forEach(btn => {
+    btn.addEventListener('click', () => setNorm(btn.dataset.norm));
+  });
 
   // Initial render
   renderRRG();
