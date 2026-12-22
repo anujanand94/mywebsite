@@ -19,3 +19,7 @@ venv/
 
 # Node (if any tooling is added later)
 node_modules/
+
+# Personal portfolio page — kept locally as the holdings source of truth,
+# but not deployed while the data is stale.
+my-portfolio.html
