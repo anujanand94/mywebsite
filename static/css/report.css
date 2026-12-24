@@ -304,6 +304,13 @@ a:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-ra
   display: -webkit-box; -webkit-line-clamp: 2;
   -webkit-box-orient: vertical; overflow: hidden;
 }
+.archive-card-heading {
+  font-family: var(--font-display);
+  font-size: 1.5rem; font-weight: 600; line-height: 1.25; color: var(--text-1);
+}
+.archive-card-summary {
+  font-size: 0.84rem; font-weight: 300; line-height: 1.65; color: var(--text-2);
+}
 .archive-card-arrow {
   font-size: 0.67rem; font-weight: 500; color: var(--text-4);
   letter-spacing: 0.12em; text-transform: uppercase;
@@ -574,7 +581,7 @@ a:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-ra
 @media (max-width: 768px) {
   .report-nav { padding: 0 24px; }
   .report-nav-links { gap: 20px; }
-  .archive-wrapper { padding: 48px 24px 80px; }
+  .archive-wrapper { padding: 48px 24px 80px; overflow-x: clip; }
   .archive-grid { grid-template-columns: 1fr; }
   .archive-stats { width: 100%; }
   .archive-stat { flex: 1; padding: 16px 20px; }
