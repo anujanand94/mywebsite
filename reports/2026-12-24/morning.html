@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>December 24, 2026 · Market Intelligence — Anuj Anand</title>
-  <meta name="description" content="Market Intelligence Morning Briefing for December 24, 2026. AI-generated market analysis and single-name equity ideas." />
+  <title>Morning Briefing + Deep Dive: Steel &amp; Aluminum · December 24, 2026 — Anuj Anand</title>
+  <meta name="description" content="Morning market news and a plain-English deep dive on Steel &amp; Aluminum, December 24, 2026." />
+  <meta name="deep-dive" content="Steel &amp; Aluminum" />
   <link rel="canonical" href="https://anujanandinvestor.com/reports/2026-12-24/morning.html" />
 
   <!-- Favicons — absolute paths so external crawlers / link unfurlers resolve them -->
@@ -15,8 +16,8 @@
   <!-- Open Graph — rich link previews (AI tools, Slack, iMessage, social) -->
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Anuj Anand · Market Intelligence" />
-  <meta property="og:title" content="December 24, 2026 · Market Intelligence — Anuj Anand" />
-  <meta property="og:description" content="Market Intelligence Morning Briefing for December 24, 2026. AI-generated market analysis and single-name equity ideas." />
+  <meta property="og:title" content="Morning Briefing + Deep Dive: Steel &amp; Aluminum · December 24, 2026 — Anuj Anand" />
+  <meta property="og:description" content="Morning market news and a plain-English deep dive on Steel &amp; Aluminum, December 24, 2026." />
   <meta property="og:url" content="https://anujanandinvestor.com/reports/2026-12-24/morning.html" />
   <meta property="og:image" content="https://anujanandinvestor.com/og-image.png" />
   <meta property="og:image:width" content="1200" />
@@ -24,8 +25,8 @@
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="December 24, 2026 · Market Intelligence — Anuj Anand" />
-  <meta name="twitter:description" content="Market Intelligence Morning Briefing for December 24, 2026. AI-generated market analysis and single-name equity ideas." />
+  <meta name="twitter:title" content="Morning Briefing + Deep Dive: Steel &amp; Aluminum · December 24, 2026 — Anuj Anand" />
+  <meta name="twitter:description" content="Morning market news and a plain-English deep dive on Steel &amp; Aluminum, December 24, 2026." />
   <meta name="twitter:image" content="https://anujanandinvestor.com/og-image.png" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -52,16 +53,16 @@
   <header class="report-header">
     <div class="report-header-inner">
       <a href="../index.html" class="report-back-link">← All Reports</a>
-      <p class="report-header-eyebrow">Market Intelligence · Thursday</p>
-      <h1 class="report-header-title">December 24, 2026</h1>
+      <p class="report-header-eyebrow">Thursday · December 24, 2026</p>
+      <h1 class="report-header-title">Morning Briefing + Deep Dive: Steel &amp; Aluminum</h1>
       <span class="report-header-badge badge-weekday">Morning Briefing</span>
     </div>
   </header>
 
   <main class="report-body">
     <div class="report-content">
-      <h1>Morning Report: Thursday, December 24, 2026</h1>
-<p><em>Deep dive: Steel &amp; Aluminum | Last report on this industry: October 4, 2026</em></p>
+      
+<p><em>Thursday, December 24, 2026 | Last report on this industry: October 4, 2026</em></p>
 <h2 id="60-second-summary">60-Second Summary</h2>
 <p class="exec-brief">Stocks are up in a short Christmas Eve session after the U.S. and China extended their trade truce to July 10, 2027. Inflation is still too high at 3.8%, so interest rates are rising in both the U.S. and Canada, and homebuilders are feeling it. Spending on artificial intelligence (AI) is still booming. Today's deep dive is steel and aluminum. U.S. steel prices have climbed for 22 weeks in a row and steelmakers' profits have jumped, while aluminum has fallen about 27% from its May peak. The big lesson: a metal company does not live on the price of metal. It lives on the gap between that price and its costs.</p>
 <h2 id="the-news-that-matters">The News That Matters</h2>
@@ -685,8 +686,27 @@
     else if (/^[-↓]\d|^−\d/.test(t)) td.style.color = 'var(--red)';
   });
 
-  // ── Wrap tables for horizontal scroll ─────────────
+  // ── Tables: wrap, label cells for the phone layout, span group rows ──
   document.querySelectorAll('.report-content table').forEach(function(tbl) {
+    var heads = Array.prototype.map.call(tbl.querySelectorAll('thead th'), function(h) {
+      return h.textContent.trim();
+    });
+    tbl.querySelectorAll('tbody tr').forEach(function(tr) {
+      var cells = Array.prototype.slice.call(tr.children);
+      var filled = cells.filter(function(c) { return c.textContent.trim(); });
+      if (cells.length > 1 && filled.length === 1 && filled[0] === cells[0]) {
+        cells.slice(1).forEach(function(c) { c.remove(); });
+        cells[0].colSpan = heads.length;
+        tr.className = 'group-row';
+        return;
+      }
+      cells.forEach(function(c, i) {
+        var len = c.textContent.trim().length;
+        if (heads[i]) c.setAttribute('data-label', heads[i]);
+        if (i && len < 13) c.classList.add('short');
+        if (len > 28) tbl.classList.add('stack');
+      });
+    });
     if (!tbl.parentElement.classList.contains('table-wrap')) {
       var wrap = document.createElement('div');
       wrap.className = 'table-wrap';
