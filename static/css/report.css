@@ -492,7 +492,32 @@ a:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-ra
 .report-content table td:nth-child(2),
 .report-content table td:nth-child(3),
 .report-content table td:nth-child(4) {
-  text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;
+  text-align: right; font-variant-numeric: tabular-nums;
+}
+.report-content td.short { white-space: nowrap; }
+.report-content tr.group-row td {
+  background: rgba(201,168,76,0.07); color: var(--text-1);
+  padding-top: 14px; text-align: left;
+}
+/* Wide text tables become stacked cards on phones, so nothing scrolls sideways. */
+@media (max-width: 700px) {
+  .report-content table.stack thead { display: none; }
+  .report-content table.stack,
+  .report-content table.stack tbody,
+  .report-content table.stack tr,
+  .report-content table.stack td { display: block; width: 100%; }
+  .report-content table.stack tr { padding: 10px 0; }
+  .report-content table.stack tr.group-row { padding: 0; }
+  .report-content table.stack td,
+  .report-content table.stack td:nth-child(n) {
+    padding: 4px 16px; text-align: left !important; white-space: normal;
+  }
+  .report-content table.stack tr.group-row td { padding: 10px 16px; }
+  .report-content table.stack td:first-child { font-weight: 600; }
+  .report-content table.stack td[data-label]:not(:first-child)::before {
+    content: attr(data-label); display: block; color: var(--gold);
+    font-size: 0.62rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+  }
 }
 
 .report-content blockquote {
